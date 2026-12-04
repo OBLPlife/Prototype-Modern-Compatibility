@@ -1,8 +1,8 @@
 [中文](README.md) | [English](README_EN.md)
 
-# 虐杀原形（2009）现代兼容补丁
+# 虐杀原形（2009）现代化兼容补丁
 
-适用于 PC 版《虐杀原形》（Prototype 2009）的现代兼容补丁，重点改善启动兼容性、现代分辨率、显示模式、运行稳定性及高帧率下的部分游戏机制。
+适用于 PC 版《虐杀原形》（Prototype 2009）的现代化兼容补丁，重点改善启动兼容性、现代分辨率、显示模式、运行稳定性及高帧率下的部分游戏机制。
 
 **当前版本：** [v0.3.3 预览版](https://github.com/OBLPlife/Prototype-Modern-Compatibility/releases/tag/v0.3.3)
 
