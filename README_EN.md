@@ -4,7 +4,7 @@
 
 A modern compatibility patch for the PC version of **Prototype (2009)**, focused on startup compatibility, modern resolutions, display modes, stability, and selected high-framerate gameplay issues.
 
-**Current release:** [v0.3.3 Preview](https://github.com/OBLPlife/Prototype-Modern-Compatibility/releases/tag/v0.3.3)
+**Current release:** [v0.3.4 Preview](https://github.com/OBLPlife/Prototype-Modern-Compatibility/releases/tag/v0.3.4)
 
 Chinese localization patch: [Prototype-Chinese](https://github.com/OBLPlife/Prototype-Chinese)
 
@@ -17,7 +17,7 @@ Chinese localization patch: [Prototype-Chinese](https://github.com/OBLPlife/Prot
 **Install**
 
 1. Exit the game and Steam.
-2. Download the [English installer](https://github.com/OBLPlife/Prototype-Modern-Compatibility/releases/tag/v0.3.3) (`Prototype_Modern_Compatibility_EN_Setup.exe`) or the Chinese installer (`Prototype_Modern_Compatibility_CN_Setup.exe`) from [Releases](https://github.com/OBLPlife/Prototype-Modern-Compatibility/releases).
+2. Download the [English installer](https://github.com/OBLPlife/Prototype-Modern-Compatibility/releases/tag/v0.3.4) (`Prototype_Modern_Compatibility_EN_Setup.exe`) or the Chinese installer (`Prototype_Modern_Compatibility_CN_Setup.exe`) from [Releases](https://github.com/OBLPlife/Prototype-Modern-Compatibility/releases).
 3. Place the installer in the game directory, alongside `prototypef.exe`.
 4. Run the installer and select **Install**.
 5. Restart Steam and launch the game as instructed by the installer. If a startup helper is required, run `PrototypeModern_Play.lnk` from the game directory.
@@ -26,7 +26,7 @@ Chinese localization patch: [Prototype-Chinese](https://github.com/OBLPlife/Prot
 
 Exit the game and Steam, run the installer again, and select **Restore**.
 
-The installer backs up and verifies files affected by the patch. Keep its backup directories intact. Where Steam launch integration is used, the installer configures game-specific launch options and restores the previous settings when the patch is removed.
+During installation and restoration, the progress window shows the current step and percentage complete. The installer backs up and verifies files affected by the patch. Keep its backup directories intact. Where Steam launch integration is used, the installer configures game-specific launch options and restores the previous settings when the patch is removed.
 
 ## Features
 
@@ -88,7 +88,7 @@ Run from the repository root:
 Output files are written to `build/`:
 
 - `PrototypeModern.dll` — core compatibility module
-- `PrototypeModern_Start.exe` — startup helper
+- `PrototypeModern_Start.exe` and `PrototypeModern_Start_EN.exe` — startup helpers for the Chinese and English installers, respectively
 - `Prototype_Modern_Compatibility_CN_Setup.exe` — Chinese installer
 - `Prototype_Modern_Compatibility_EN_Setup.exe` — English installer
 

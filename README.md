@@ -4,7 +4,7 @@
 
 适用于 PC 版《虐杀原形》（Prototype 2009）的现代化兼容补丁，重点改善启动兼容性、现代分辨率、显示模式、运行稳定性及高帧率下的部分游戏机制。
 
-**当前版本：** [v0.3.3 预览版](https://github.com/OBLPlife/Prototype-Modern-Compatibility/releases/tag/v0.3.3)
+**当前版本：** [v0.3.4 预览版](https://github.com/OBLPlife/Prototype-Modern-Compatibility/releases/tag/v0.3.4)
 
 汉化补丁请移步：[Prototype-Chinese](https://github.com/OBLPlife/Prototype-Chinese)
 
@@ -17,7 +17,7 @@
 **安装**
 
 1. 退出游戏及 Steam。
-2. 从 [Releases](https://github.com/OBLPlife/Prototype-Modern-Compatibility/releases) 下载 [中文安装器](https://github.com/OBLPlife/Prototype-Modern-Compatibility/releases/tag/v0.3.3)（`Prototype_Modern_Compatibility_CN_Setup.exe`）或英文安装器（`Prototype_Modern_Compatibility_EN_Setup.exe`）。
+2. 从 [Releases](https://github.com/OBLPlife/Prototype-Modern-Compatibility/releases) 下载 [中文安装器](https://github.com/OBLPlife/Prototype-Modern-Compatibility/releases/tag/v0.3.4)（`Prototype_Modern_Compatibility_CN_Setup.exe`）或英文安装器（`Prototype_Modern_Compatibility_EN_Setup.exe`）。
 3. 将安装器放入游戏根目录，与 `prototypef.exe` 位于同一文件夹。
 4. 运行安装器，点击「安装」。
 5. 安装完成后重新启动 Steam，按照安装器提示启动游戏。若提示使用启动辅助程序，请运行游戏目录中的 `PrototypeModern_Play.lnk`。
@@ -26,7 +26,7 @@
 
 退出游戏及 Steam，再次运行安装器，点击「还原」。
 
-安装器会备份和核对修改涉及的文件；请保留其创建的备份目录。在适用的 Steam 安装方式下，安装器还会配置游戏启动选项，并在还原时恢复原有设置。
+安装和还原时，进度窗口会显示当前步骤和完成百分比。安装器会备份和核对修改涉及的文件；请保留其创建的备份目录。在适用的 Steam 安装方式下，安装器还会配置游戏启动选项，并在还原时恢复原有设置。
 
 ## 主要功能
 
@@ -88,7 +88,7 @@
 构建结果位于 `build/`：
 
 - `PrototypeModern.dll`：核心兼容模块
-- `PrototypeModern_Start.exe`：启动辅助程序
+- `PrototypeModern_Start.exe`、`PrototypeModern_Start_EN.exe`：分别供中文和英文安装器使用的启动辅助程序
 - `Prototype_Modern_Compatibility_CN_Setup.exe`：中文安装器
 - `Prototype_Modern_Compatibility_EN_Setup.exe`：英文安装器
 
