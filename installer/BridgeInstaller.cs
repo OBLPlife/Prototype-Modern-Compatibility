@@ -141,6 +141,7 @@ namespace PrototypeModern {
                 File.Exists(Path.Combine(common.Parent.FullName,"appmanifest_10150.acf"));
         }
         internal bool InstalledBefore() {var record=Read();return record!=null&&record.state=="installed";}
+        internal bool IsCurrent() {return AlreadyInstalled(Read());}
         public void Install() {
             CheckInstall();var previous=Read();var record=previous==null?NewRecord():json.Deserialize<BridgeJournal>(json.Serialize(previous));
             if(AlreadyInstalled(record))return;

@@ -1,0 +1,36 @@
+Prototype Modern Compatibility Patch v0.3.4 / 32-bit game
+
+Full source build
+Use Windows, .NET Framework 4.8, MSVC x86 v14.44.35207 and Windows SDK 10.0.26100.0.
+From the extracted PrototypeModern directory run .\build.ps1 in PowerShell.
+It builds both native components and two setup executables. Debug paths, PE
+timestamps, linker metadata and .NET MVIDs may vary between builds.
+
+Installer-only rebuild
+Run .\tools\rebuild_setup.ps1 -Setup <path-to-CN-or-EN-distributed-setup>
+in 32-bit Windows PowerShell in a fresh source tree. Place both languages together. This verifies each input
+installer, uses its seven exact embedded resources without executing them,
+and builds both languages in build-setup. No game files are used by this step.
+The setup input integrity check applies only to this build tool.
+
+Offline regression
+Use only disposable copies. Do not set the working tree or output folder to
+a live game folder. From verification, compile the two probes individually
+with the 32-bit .NET Framework v4.0.30319 csc.exe. For ControlsProbe.cs use
+/nologo /platform:x86 /codepage:65001 /reference:System.Drawing.dll
+/reference:System.Windows.Forms.dll /reference:System.Web.Extensions.dll.
+For Prior.cs use /nologo /platform:x86 /codepage:65001.
+Copy the eight resources (including startupBridge and startupBridgeEN) from build-setup to verification\payload, using
+their exact resource names. Place clean, lawfully held copies in a separate
+input directory as prototypeenginef.dll.original and prototypef.exe.original.
+Use Python 3.11 or later from verification with an unused alphanumeric run ID.
+python -B evidence-check.py <Rev1-dir> <0.3.4-dir> <clean-input-dir> <run-id>
+Both release folders must contain both language executables. The tests
+create cases and evidence below verification. They load the real setup
+assemblies in a separate x86 host, invoke the installers' own WinForms button
+handlers, intercept prompts in that host, and compare local files. They do
+not verify monitor colors, DPI appearance or gameplay. The separate
+tools\check_release.cs covers synthetic library settings and both languages.
+The packaged installer itself has no install destination argument.
+
+Rev1 denotes 0.3.3 SetupRev1. The 0.3.4 startup diagnostic and profile match the installer version. HISTORY-0.3.3.md describes the earlier build.

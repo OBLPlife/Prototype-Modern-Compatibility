@@ -1,7 +1,32 @@
 ﻿namespace PrototypeModern {
     internal static class InstallerText {
+        // Preserve messages authored by the installer, including recovery paths and file names.
+        // Framework messages are localized by Windows, independently of the selected build.
+        internal static string Failure(System.Exception error) {
 #if PM_ENGLISH
-        internal const string ResourceTitle="Resource compatibility";
+            if(error.TargetSite!=null && error.TargetSite.Module.Assembly==typeof(InstallerText).Assembly)
+                return error.Message;
+            if(error is System.Reflection.TargetInvocationException && error.InnerException!=null)
+                return Failure(error.InnerException);
+            int code=error.HResult;
+            var win=error as System.ComponentModel.Win32Exception;
+            int native=win!=null?win.NativeErrorCode:(((uint)code>>16)==0x8007?code&65535:0);
+            string hint;
+            switch(native) {
+                case 2: case 3: hint="A required file or folder could not be found.";break;
+                case 5: hint="Access denied. Check the folder permissions and try again.";break;
+                case 32: case 33: hint="Another program is using the file. Close it and try again.";break;
+                case 80: case 183: hint="A file or folder already exists at the destination.";break;
+                case 39: case 112: hint="There is not enough free disk space.";break;
+                case 206: hint="The file path is too long.";break;
+                default: hint=error is System.IO.IOException?"The file operation failed.":"The operation failed.";break;
+            }
+            return hint+" (0x"+code.ToString("X8",System.Globalization.CultureInfo.InvariantCulture)+")";
+#else
+            return error.Message;
+#endif
+        }
+#if PM_ENGLISH
         internal const string ContinueRisk="The required resources have changed and the patch may not work as expected. Continue installing?";
         internal const string LocalDone="Installation complete. Use PrototypeModern_Play.lnk in the game folder for the startup helper and automatic capture.";
         internal const string NativeDone="Installation complete. Launch the game using its existing launcher.";
@@ -12,9 +37,27 @@
         internal const string BackupInvalid="A local restore copy is missing or changed: ";
         internal const string Locale="en-US";
         internal const string Title="Prototype Modern Compatibility Patch";
+        internal const string WindowTitleFormat=Title+" v{0}";
         internal const string Description="Prototype Modern Compatibility Patch for Prototype (2009)";
         internal const string Install="Install";
         internal const string Restore="Restore";
+        internal const string AwaitingConfirmation="Waiting for confirmation";
+        internal static readonly string[] RestorePhases={
+            "Checking files and backups", "Restoring launch settings", "Removing owned components",
+            "Restoring game files", "Verifying restored files", "Saving restore status", "Restore complete"
+        };
+        internal const string Reverted="The previous state was restored.";
+        internal const string RestoreUndo="Undoing restore";
+        internal const string RecoveryLocation="Keep PrototypeModern.Backup and PrototypeModern.ResourceBackup. Resolve the conflict and retry Restore.";
+        internal const string NoChange="The patch is already installed. No game files were changed.";
+        internal const string Partial="Only part of the installation could be verified. Some required resources are missing or different.";
+        internal const string RestoreInterrupted="Restore was interrupted. Some files may already have been restored. Resolve the issue and select Restore again.";
+        internal const string Unchanged="No game files were changed.";
+        internal static readonly string[] InstallPhases={
+            "Checking required files", "Backing up game files", "Installing patch files",
+            "Unpacking components", "Copying components", "Verifying components",
+            "Saving installation settings", "Installation complete", "Restoring the previous state"
+        };
         internal const string MissingResource="Missing installer resource: ";
         internal const string Reparse="The target is a reparse point. No changes were made: ";
         internal const string GameLocation="Place this installer in the Prototype (2009) game folder. Missing file: ";
@@ -121,7 +164,6 @@
         internal const string CaptureConflict="A capture folder or configuration with the same name already exists. Review it before retrying.";
         internal const string CaptureDifferent="The installed capture runtime belongs to another version. Restore it with its matching installer first.";
 #else
-        internal const string ResourceTitle="资源兼容性提示";
         internal const string ContinueRisk="所需资源存在变化，可能无法达到预期效果，是否继续安装？";
         internal const string LocalDone="安装完成。双击游戏目录中的 PrototypeModern_Play.lnk 可使用启动辅助和自动采集。";
         internal const string NativeDone="安装完成。请使用这份游戏自带的启动方式。";
@@ -132,9 +174,27 @@
         internal const string BackupInvalid="以下本机还原副本缺失或已改变：";
         internal const string Locale="zh-CN";
         internal const string Title="虐杀原形现代化兼容补丁";
+        internal const string WindowTitleFormat=Title+"v{0}";
         internal const string Description="虐杀原形现代化兼容补丁 · Prototype 2009";
         internal const string Install="安装";
         internal const string Restore="还原";
+        internal const string AwaitingConfirmation="等待确认";
+        internal static readonly string[] RestorePhases={
+            "正在核对文件和备份", "正在还原启动设置", "正在移除补丁组件",
+            "正在还原游戏文件", "正在校验还原结果", "正在保存还原记录", "还原完成"
+        };
+        internal const string Reverted="已回滚到操作前的状态。";
+        internal const string RestoreUndo="正在撤销本次还原";
+        internal const string RecoveryLocation="请保留 PrototypeModern.Backup 和 PrototypeModern.ResourceBackup 中的恢复材料，排除冲突后重新还原。";
+        internal const string NoChange="已安装，无需重复修改游戏文件。";
+        internal const string Partial="仅部分安装结果通过校验。部分所需资源缺失或存在变化。";
+        internal const string RestoreInterrupted="还原中断，部分文件可能已经还原。请排除上述问题后再次点击还原。";
+        internal const string Unchanged="游戏文件未改变。";
+        internal static readonly string[] InstallPhases={
+            "正在检查所需文件", "正在备份游戏文件", "正在安装补丁文件",
+            "正在解压组件", "正在复制组件", "正在校验组件",
+            "正在保存安装设置", "安装完成", "正在恢复安装前的状态"
+        };
         internal const string MissingResource="安装器资源缺失：";
         internal const string Reparse="目标是重解析点，未修改：";
         internal const string GameLocation="请把安装器放在《虐杀原形 1》游戏根目录。缺少：";

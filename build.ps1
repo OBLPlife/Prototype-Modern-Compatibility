@@ -50,6 +50,10 @@ try {
         (Join-Path $projectRoot 'src\startup_bridge.cpp') repair_socket_stub.obj /Fe:PrototypeModern_Start.exe /link `
         /SUBSYSTEM:WINDOWS /MACHINE:X86 /DYNAMICBASE /NXCOMPAT /INCREMENTAL:NO kernel32.lib ws2_32.lib shell32.lib user32.lib
     if($LASTEXITCODE -ne 0) {throw 'Startup bridge build failed.'}
+    & $compiler /nologo /MT /DPM_ENGLISH /O2 /EHsc /W4 /utf-8 /std:c++17 /D_WIN32_WINNT=0x0A00 /DUNICODE /D_UNICODE `
+        (Join-Path $projectRoot 'src\startup_bridge.cpp') repair_socket_stub.obj /Fe:PrototypeModern_Start_EN.exe /link `
+        /SUBSYSTEM:WINDOWS /MACHINE:X86 /DYNAMICBASE /NXCOMPAT /INCREMENTAL:NO kernel32.lib ws2_32.lib shell32.lib user32.lib
+    if($LASTEXITCODE -ne 0) {throw 'Startup bridge build failed.'}
     } elseif(-not (Test-Path -LiteralPath '.\PrototypeModern_Start.exe')) {throw 'Existing startup bridge is required for -ReuseStartupBridge.'}
     if($StartupBridgeOnly){Get-FileHash -LiteralPath '.\PrototypeModern_Start.exe' -Algorithm SHA256;return}
     $runtimeName='python-3.13.12-embed-amd64.zip'
@@ -65,7 +69,7 @@ try {
         ('/win32manifest:'+(Join-Path $projectRoot 'installer\app.manifest')),
         '/reference:System.dll','/reference:System.Core.dll','/reference:System.Drawing.dll','/reference:System.IO.Compression.dll',
         '/reference:System.Windows.Forms.dll','/reference:System.Web.Extensions.dll',
-        '/resource:PrototypeModern.dll,module','/resource:PrototypeModern_Start.exe,startupBridge',
+        '/resource:PrototypeModern.dll,module',
         ('/resource:'+(Join-Path $projectRoot 'src\profile.json')+',profile'),
         ('/resource:'+$CaptureRuntime+',captureRuntime'),
         ('/resource:'+(Join-Path $projectRoot 'installer\auto_capture.ps1')+',captureBootstrap'),
@@ -75,7 +79,8 @@ try {
     foreach($language in 'CN','EN') {
         $exe="Prototype_Modern_Compatibility_${language}_Setup.exe"
         $define=if($language -eq 'EN'){'/define:PM_ENGLISH'}else{'/define:PM_CHINESE'}
-        & $csc @common $define "/out:$exe" @sources
+        $helper=if($language -eq 'EN'){'PrototypeModern_Start_EN.exe'}else{'PrototypeModern_Start.exe'}
+        & $csc @common ("/resource:"+$helper+",startupBridge") $define "/out:$exe" @sources
         if($LASTEXITCODE -ne 0){throw "$language installer build failed."}
         Get-FileHash -LiteralPath $exe
     }

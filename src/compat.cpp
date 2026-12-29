@@ -1,4 +1,4 @@
-// PrototypeModern 0.3.3 development build: original compatibility work.
+// PrototypeModern 0.3.4 development build: original compatibility work.
 // Game-specific evidence: ../evidence/input-memory-decompile.c.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -461,7 +461,7 @@ static BYTE* TraceThunk(BYTE* destination, uint32_t callsite, BYTE* target) {
 extern "C" __declspec(dllexport) BOOL __stdcall PM_Initialize(HMODULE engine, const Profile* profile, const uintptr_t* engineArguments) {
     started = GetTickCount64(); engineBase = reinterpret_cast<BYTE*>(engine);
     OpenLog();
-    Log("Prototype Modern Compatibility Patch 0.3.3 + A5 audio queue polling + E1 sampled engine diagnostics; A4 wheel/logo, A3 vehicle/input and A2 resource submission retained; English display labels via native text query");
+    Log("Prototype Modern Compatibility Patch 0.3.4 + A5 audio queue polling + E1 sampled engine diagnostics; A4 wheel/logo, A3 vehicle/input and A2 resource submission retained; English display labels via native text query");
     LogTestSession();
     if (!profile || profile->magic != kMagic || profile->version != 2 || profile->traceCount > 128) {
         Log("profile invalid; no hooks applied"); return FALSE;

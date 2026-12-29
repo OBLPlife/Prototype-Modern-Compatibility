@@ -73,6 +73,6 @@ for name, rva, length in functions:
     data = image.pe.get_data(rva, length)
     profile['functions'].append(dict(name=name, rva=rva, length=length, rvaLocked=True,
         prefix=data[:24].hex(), sha256=hashlib.sha256(data).hexdigest()))
-profile['version'] = '0.3.3'
+profile['version'] = '0.3.4'
 (root / 'src/profile.json').write_text(json.dumps(profile, indent=2) + '\n', encoding='utf-8')
 print(json.dumps(dict(guardSpans=len(spans),relocations=sum(1 for rva,n in spans for v in relocations if rva<=v<rva+n),functions=len(functions),gameExecuted=False)))

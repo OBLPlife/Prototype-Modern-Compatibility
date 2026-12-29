@@ -94,7 +94,7 @@ namespace PrototypeModern {
                 record.state="installed";Save(record);
             } catch(Exception error) {
                 try {Restore();} catch(Exception recovery) {
-                    throw new IOException(error.Message+InstallerText.LegacyJournal+recovery.Message,error);
+                    throw new IOException(InstallerText.Failure(error)+InstallerText.LegacyJournal+InstallerText.Failure(recovery),error);
                 }
                 throw;
             }

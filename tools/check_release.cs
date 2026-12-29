@@ -29,10 +29,29 @@ class CheckRelease {
             input.CopyTo(output);return output.ToArray();
         }
     }
-    static string Run(Assembly app,string root,string action) {
+    static string Run(Assembly app,string root,string action,Action<int,string> progress=null) {
         Type t=app.GetType("PrototypeModern.Installer",true);
-        try{return (string)t.GetMethod(action).Invoke(Activator.CreateInstance(t,root),null);}
+        var installer=Activator.CreateInstance(t,root);
+        if(progress!=null)t.GetEvent("ProgressChanged").AddEventHandler(installer,progress);
+        try{return (string)t.GetMethod(action).Invoke(installer,null);}
         catch(TargetInvocationException e){throw e.InnerException??e;}
+    }
+    static string InstallWithProgress(Assembly app,string root,bool english,bool withCollector) {
+        var updates=new List<KeyValuePair<string,int>>();
+        string result=Run(app,root,"Install",(value,stage)=>updates.Add(new KeyValuePair<string,int>(stage,value)));
+        int[] trail=updates.Where(p=>p.Value>=0).Select(p=>p.Value).ToArray();
+        Check(updates.First().Value==0 && updates.Last().Value==100 && trail.Count(n=>n==100)==1 &&
+              trail.SequenceEqual(trail.OrderBy(n=>n)) && trail.All(n=>n<=100),
+              "installation reports real phases in order and completes only at the end");
+        string[] expected=english?new[]{"Backing up game files","Installing patch files","Saving installation settings","Installation complete"}:
+                                  new[]{"正在备份游戏文件","正在安装补丁文件","正在保存安装设置","安装完成"};
+        Check(expected.All(stage=>updates.Any(p=>p.Key==stage)),"backup, patch and commit progress in selected language");
+        string[] componentPhases=english?new[]{"Unpacking components","Copying components","Verifying components"}:
+                                         new[]{"正在解压组件","正在复制组件","正在校验组件"};
+        Check(componentPhases.All(stage=>withCollector?
+              updates.Where(p=>p.Key==stage).Select(p=>p.Value).Distinct().Count()>2:
+              updates.All(p=>p.Key!=stage)),"byte progress only for components actually processed");
+        return result;
     }
     static void Interface(Assembly app,bool english) {
         using(var f=(Form)Activator.CreateInstance(app.GetType("PrototypeModern.MainWindow",true))) {
@@ -40,13 +59,31 @@ class CheckRelease {
             var b=f.Controls.Find("RestoreButton",false).Single() as Button;
             Check(f.Controls.Count==2&&a!=null&&b!=null&&a.Text==(english?"Install":"安装")&&b.Text==(english?"Restore":"还原"),
                 "exactly two localized buttons "+app.GetName().Name);
-            Check(f.Text==(english?"Prototype Modern Compatibility Patch":"虐杀原形现代化兼容补丁")&&
+            Check(f.Text==(english?"Prototype Modern Compatibility Patch v0.3.4":"虐杀原形现代化兼容补丁v0.3.4")&&
                   f.FormBorderStyle==FormBorderStyle.FixedDialog&&!f.MaximizeBox&&!f.MinimizeBox,
                   "localized title and fixed dialog");
             double scale=f.ClientSize.Width/380.0;
             var values=new[]{f.ClientSize.Height,a.Left,a.Top,a.Width,a.Height,b.Left,b.Top,b.Width,b.Height};
             var expected=new[]{84,60,22,120,40,200,22,120,40};
             Check(values.Select((v,i)=>Math.Abs(v-expected[i]*scale)<=2).All(x=>x),"Road Rash client size and button geometry");
+            var progressType=app.GetType("PrototypeModern.InstallProgressWindow",true);
+            var backend=Activator.CreateInstance(app.GetType("PrototypeModern.Installer",true),AppDomain.CurrentDomain.BaseDirectory);
+            using(var dialog=(Form)Activator.CreateInstance(progressType,BindingFlags.Instance|BindingFlags.NonPublic,null,new object[]{f,backend,false},null)) {
+                var bar=(ProgressBar)dialog.Controls.Find("InstallProgress",false).Single();
+                var percent=(Label)dialog.Controls.Find("InstallPercent",false).Single();
+                var stageName=(Label)dialog.Controls.Find("OperationStage",false).Single();
+                Check(dialog.Controls.Count==3 && stageName.Bottom<=bar.Top && dialog.Text==f.Text && !dialog.ShowInTaskbar &&
+                      dialog.StartPosition==FormStartPosition.CenterParent && bar.Right<percent.Left && percent.Top==bar.Top &&
+                      dialog.ClientRectangle.Contains(bar.Bounds) && dialog.ClientRectangle.Contains(percent.Bounds),
+                      "separate native dialog has one row: a progress bar on the left and percentage on the right");
+                Check(bar.Style==ProgressBarStyle.Continuous && percent.Text=="0%" &&
+                      bar.AccessibleName==(english?"Checking required files":"正在检查所需文件"),
+                      "progress begins at zero with a localized accessible name");
+                string label=english?"Copying components":"正在复制组件";
+                progressType.GetMethod("ShowInstallProgress",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(dialog,new object[]{65,label});
+                Check(bar.Style==ProgressBarStyle.Continuous && bar.Value==65 && percent.Text=="65%" && bar.AccessibleName==label && stageName.Text==label,
+                      "file progress updates the native bar and its accessible stage");
+            }
         }
     }
     sealed class Library {
@@ -79,7 +116,7 @@ class CheckRelease {
     static void Cycle(Assembly install,Assembly restore,Library f,string original,string launcher,bool english,bool customCapture) {
         if(customCapture)File.WriteAllText(f.Ini,"[Capture]\r\nEnabled=0\r\n; Player-owned configuration\r\n",Encoding.Unicode);
         var external=customCapture?FileHash(f.Ini):null;
-        string result=Run(install,f.root,"Install");
+        string result=InstallWithProgress(install,f.root,english,Environment.Is64BitOperatingSystem&&!customCapture);
         Check(result==(english?"Installation complete. Start Prototype from Steam.":"安装完成。请从 Steam 启动游戏进行验证。"),"localized installation result");
         Check(FileHash(f.Engine)=="98521ac239852fd308446da3eacb6004083e490f3be0c39778ba99abd82701a2"&&FileHash(f.Game)==launcher&&FileHash(f.Module)==Hash(Resource(install,"module"))&&
             FileHash(f.Bridge)==Hash(Resource(install,"startupBridge")),"original launcher and exact installed payloads");
@@ -96,7 +133,10 @@ class CheckRelease {
                 Check(p.ExitCode==0&&output.Contains("--creation"),"bundled Python imports both collectors: "+error.Trim());
             }
         }
-        Run(restore,f.root,"Install");
+        var repeatStages=new List<string>();
+        Run(restore,f.root,"Install",(percent,stage)=>repeatStages.Add(stage));
+        Check(repeatStages.All(stage=>stage!="Copying components"&&stage!="正在复制组件"),
+              "an up-to-date reinstall does not report copying existing component files");
         Check(FileHash(f.Engine)==patched&&FileHash(f.config)==config,"reinstall across languages preserves the engine and Steam config");
         string before=File.ReadAllText(f.config);
         File.WriteAllText(f.config,before.Replace("KEEP","EDITED"),Utf8);
@@ -145,7 +185,7 @@ class CheckRelease {
         variant[BitConverter.ToInt32(variant,0x3c)+8]^=1;File.WriteAllBytes(engine,variant);
         object installer;
         Check(Message(Review(cn,root,out installer))=="","non-Steam installation with different whole-file hash and no unrelated assets has no warning");
-        Run(cn,root,"Install");
+        InstallWithProgress(cn,root,false,false);
         Check(File.Exists(link)&&File.ReadAllBytes(link)[0]==0x4c&&FileHash(engine)!=Hash(variant)&&FileHash(launcher)==FileHash(exe),
             "standalone installation patches the engine and creates a local Windows shortcut");
         Run(en,root,"Restore");
@@ -193,22 +233,24 @@ class CheckRelease {
             Directory.CreateDirectory(work);
             var cn=Assembly.LoadFile(Path.GetFullPath(args[0]));var en=Assembly.LoadFile(Path.GetFullPath(args[1]));
             Interface(cn,false);Interface(en,true);
-            Check(cn.GetName().Version==new Version("0.3.3.0")&&en.GetName().Version==cn.GetName().Version,"matching 0.3.3 version metadata");
+            Check(cn.GetName().Version==new Version("0.3.4.0")&&en.GetName().Version==cn.GetName().Version,"matching 0.3.4 version metadata");
             string[] names=cn.GetManifestResourceNames();
             Check(names.Length==7&&names.OrderBy(x=>x).SequenceEqual(en.GetManifestResourceNames().OrderBy(x=>x))&&
-                names.All(n=>Hash(Resource(cn,n))==Hash(Resource(en,n))),"all seven embedded payloads identical across languages");
+                names.All(n=>(n=="startupBridge")!=(Hash(Resource(cn,n))==Hash(Resource(en,n)))),"only the localized startup helper differs between languages");
             string original=FileHash(args[2]),launcher=FileHash(args[3]);
             Check(original=="d331be205bdde99897952ee88261ab7e63c5c65e36a4660e2a367886a3537071","stock Steam engine verified");
             string empty=Path.Combine(work,"invalid");Directory.CreateDirectory(empty);
             foreach(var app in new[]{cn,en}) {
-                string msg="";try{Run(app,empty,"Install");}catch(IOException ex){msg=ex.Message;}
+                string msg="";var values=new List<int>();
+                try{Run(app,empty,"Install",(value,stage)=>values.Add(value));}catch(IOException ex){msg=ex.Message;}
                 Check(msg.Contains(app==en?"Missing file":"缺少"),"wrong-folder error in selected language");
+                Check(values.Any()&&values.All(value=>value<100),"failed review never reports a completed install");
             }
             Cycle(cn,en,new Library(Path.Combine(work,"CN"),args[2],args[3],true),original,launcher,false,false);
             Cycle(en,cn,new Library(Path.Combine(work,"EN"),args[2],args[3],false),original,launcher,true,true);
             DifferentSources(cn,en,work,args[2],args[3]);
             if(args.Length==6) {
-                Check(Hash(Resource(cn,"module"))=="78a30d809d710a5c28f564011a7bf91f6eede4dc7c24612dc87428def2545c08"&&
+                Check(Hash(Resource(cn,"module"))=="e49f641e32aa0c7f8c28e915d4f28bf8414e649661d3985ca355496a8edf8994"&&
                       Hash(Resource(cn,"startupBridge"))=="6618c21cb7e00dbd30f372428c9d9333257493dc3d071963a28b7b69f09a50bf",
                       "embedded native binaries are byte-identical to the field build");
                 Legacy(cn,en,new Library(Path.Combine(work,"field"),args[2],args[3],false),original,args[5]);

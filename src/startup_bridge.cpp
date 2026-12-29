@@ -77,7 +77,11 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR,int) {
     // affinity, priority, original EXE bytes, authentication, or graphics flags.
     if(!CreateProcessW(expected.c_str(),&command[0],nullptr,nullptr,FALSE,0,nullptr,bridgeRoot.c_str(),&startup,&child)) {
         DWORD error=GetLastError();Log("CreateProcess failed error=%lu",error);
+#if defined(PM_ENGLISH)
+        MessageBoxW(nullptr,L"Prototype could not start. See PrototypeModern.Startup.log in the game folder.",L"Prototype",MB_OK|MB_ICONERROR);return 3;
+#else
         MessageBoxW(nullptr,L"无法启动原版游戏，请查看游戏目录中的 PrototypeModern.Startup.log。",L"虐杀原形 1",MB_OK|MB_ICONERROR);return 3;
+#endif
     }
     CloseHandle(child.hThread);Log("created Steam game child pid=%lu",child.dwProcessId);
     StartAutomaticPerformanceCapture(child.hProcess,child.dwProcessId);

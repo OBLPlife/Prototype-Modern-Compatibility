@@ -95,6 +95,7 @@ namespace PrototypeModern {
             byte[] bytes=File.ReadAllBytes(Blob(hash));
             if(PatchImage.Hash(bytes)!=hash)throw new IOException(InstallerText.BackupInvalid+name);
             if(Current(name)!=hash)Installer.AtomicWrite(path,bytes);
+            if(Current(name)!=hash)throw new IOException(InstallerText.RestoreVerifyFailed);
         }
         static void Set(object target,string member,object value) {
             target.GetType().InvokeMember(member,BindingFlags.SetProperty,null,target,new[]{value});
@@ -117,7 +118,8 @@ namespace PrototypeModern {
                 if(File.Exists(scratch))File.Delete(scratch);
             }
         }
-        internal string Install(InstallReview plan) {
+        internal string Install(InstallReview plan,ReportInstallProgress progress) {
+            progress(InstallPhase.Backup);
             var old=Read();
             var record=old==null||old.state=="restored"?new ResourceRecord():json.Deserialize<ResourceRecord>(json.Serialize(old));
             var files=new Dictionary<string,byte[]>();
@@ -127,67 +129,126 @@ namespace PrototypeModern {
                 files.Add(BridgeInstaller.ModuleName,helper);
                 files.Add(Shortcut,Owns(Shortcut)?File.ReadAllBytes(Full(Shortcut)):MakeShortcut());
             }
+            bool newCapture=plan.Capture&&capture.WouldAdd();
+            if(old!=null&&old.state=="installed"&&!newCapture&&(!plan.Steam||bridge.IsCurrent())&&plan.HasEntry&&plan.Capture&&
+                files.Keys.All(name=>old.files.Any(e=>e.name==name&&e.installed==PatchImage.Hash(files[name])&&Current(name)==e.installed))&&
+                (!old.ownsCapture||capture.IsComplete()))return InstallerText.NoChange;
             Directory.CreateDirectory(backups);
+            int copied=0;
             foreach(var f in files) {
                 string before=Snapshot(f.Key);var entry=record.files.Find(x=>x.name==f.Key);
                 if(f.Key==Installer.EngineName&&before!=PatchImage.Hash(plan.EngineInput))throw new IOException(InstallerText.ReviewAgain);
                 if(entry==null){entry=new ResourceEntry{name=f.Key,original=before};record.files.Add(entry);}
                 else if(before!=entry.installed && (old==null||old.state!="prepared"||before!=entry.previous))entry.original=before;
                 entry.previous=before;entry.installed=PatchImage.Hash(f.Value);
+                progress(InstallPhase.Backup,++copied,files.Count+1);
             }
             // A modified, already bootstrapped engine can be reused in place. No claim on outside edits.
             if(!files.ContainsKey(Installer.EngineName))
                 record.files.RemoveAll(x=>x.name==Installer.EngineName && Current(x.name)!=x.installed);
             record.state="prepared";
             bool newSteam=plan.Steam&&!bridge.InstalledBefore();
-            bool newCapture=plan.Capture&&capture.WouldAdd();
             record.ownsSteam|=newSteam;record.ownsCapture|=newCapture;
             Save(record);
+            var changed=new List<string>();
+            bool captureAttempted=false,steamAttempted=false;
             try {
+                progress(InstallPhase.Engine);
+                long written=0,total=files.Values.Sum(bytes=>bytes.LongLength);
                 foreach(var f in files) {
                     var entry=record.files.Find(x=>x.name==f.Key);
                     if(Current(f.Key)!=entry.previous)throw new IOException(InstallerText.ReviewAgain);
-                    if(entry.previous!=entry.installed)Installer.AtomicWrite(Full(f.Key),f.Value);
+                    if(entry.previous!=entry.installed) {
+                        Installer.AtomicWrite(Full(f.Key),f.Value,n=>progress(InstallPhase.Engine,written+n,total));
+                        changed.Add(f.Key);
+                    }
                     if(Current(f.Key)!=entry.installed)throw new IOException(InstallerText.InstallVerifyFailed);
+                    written+=f.Value.LongLength;
+                    progress(InstallPhase.Engine,written,total);
                 }
-                if(plan.Capture)capture.Install();
-                if(plan.Steam)bridge.Install();
-                record.state="installed";foreach(var e in record.files)e.previous=null;Save(record);
+                bool checkComponents=plan.Capture&&capture.HasWork();
+                if(plan.Capture){captureAttempted=newCapture;capture.Install(progress);}
+                progress(InstallPhase.Finalize);
+                if(plan.Steam){steamAttempted=newSteam;bridge.Install();}
+                var committed=json.Deserialize<ResourceRecord>(json.Serialize(record));
+                committed.state="installed";foreach(var e in committed.files)e.previous=null;Save(committed);
+                progress(InstallPhase.Finalize,1,1);
+                var actual=Read();
+                if(actual==null||actual.state!="installed"||actual.files.Count!=committed.files.Count||
+                    files.Any(f=>Current(f.Key)!=PatchImage.Hash(f.Value))||(plan.Steam&&!bridge.IsCurrent()))
+                    throw new IOException(InstallerText.InstallVerifyFailed);
+                if(checkComponents)capture.VerifyInstalled();
             } catch(Exception failure) {
+                int count=0,steps=changed.Count+(steamAttempted?1:0)+(captureAttempted?1:0)+1;
+                progress(InstallPhase.Rollback,0,steps);
                 var errors=new List<string>();
-                if(newSteam)try{bridge.Restore();}catch(Exception e){errors.Add(e.Message);}
-                if(newCapture)try{capture.Restore();}catch(Exception e){errors.Add(e.Message);}
-                foreach(var f in files.Keys.Reverse()){
+                if(steamAttempted)try{bridge.Restore();progress(InstallPhase.Rollback,++count,steps);}catch(Exception e){errors.Add(InstallerText.Failure(e));}
+                if(captureAttempted)try{capture.Restore();progress(InstallPhase.Rollback,++count,steps);}catch(Exception e){errors.Add(InstallerText.Failure(e));}
+                foreach(var f in changed.AsEnumerable().Reverse()){
                     try {
                         var entry=record.files.Find(x=>x.name==f);
                         string now=Current(f);
-                        if(now==entry.previous)continue;
-                        if(now!=entry.installed)throw new IOException(InstallerText.ResourceConflict+f);
-                        Undo(f,entry.previous);
-                    }catch(Exception e){errors.Add(e.Message);}
+                        if(now!=entry.previous) {
+                            if(now!=entry.installed)throw new IOException(InstallerText.ResourceConflict+f);
+                            Undo(f,entry.previous);
+                        }
+                        if(Current(f)!=entry.previous)throw new IOException(InstallerText.RestoreVerifyFailed);
+                        progress(InstallPhase.Rollback,++count,steps);
+                    }catch(Exception e){errors.Add(f+" — "+InstallerText.Failure(e));}
                 }
-                if(errors.Count!=0)throw new IOException(failure.Message+Environment.NewLine+InstallerText.RollbackIncomplete+String.Join(Environment.NewLine,errors),failure);
-                if(old!=null)Save(old);
-                else {record.state="restored";record.ownsSteam=record.ownsCapture=false;Save(record);}
-                throw;
+                if(errors.Count!=0)throw new IOException(InstallerText.Failure(failure)+Environment.NewLine+InstallerText.RollbackIncomplete+String.Join(Environment.NewLine,errors)+Environment.NewLine+InstallerText.RecoveryLocation,failure);
+                try {
+                    if(old!=null)Save(old);
+                    else {record.state="restored";record.ownsSteam=record.ownsCapture=false;Save(record);}
+                } catch(Exception e) {
+                    throw new IOException(InstallerText.Failure(failure)+Environment.NewLine+InstallerText.RollbackIncomplete+InstallerText.Failure(e),failure);
+                }
+                progress(InstallPhase.Rollback,steps,steps);
+                throw new IOException(InstallerText.Failure(failure)+Environment.NewLine+InstallerText.Reverted,failure);
             }
             string result=plan.Steam?InstallerText.Installed:plan.Helper?InstallerText.LocalDone:InstallerText.NativeDone;
-            return plan.HasEntry?result:result+Environment.NewLine+InstallerText.CorePartial;
+            return !plan.HasEntry?InstallerText.Partial+Environment.NewLine+InstallerText.CorePartial:
+                   !plan.Capture?InstallerText.Partial:result;
         }
-        internal string Restore() {
-            var r=Read();if(r==null||r.state=="restored")return InstallerText.VariantRestored;
+        internal string Restore(ReportRestoreProgress report,RestoreLedger ledger) {
+            var r=Read();if(r==null||r.state=="restored")return InstallerText.NoRecord;
+            int done=0;
             foreach(var e in r.files) {
                 string now=Current(e.name);
                 if(now!=e.installed&&now!=e.original&&(r.state!="prepared"||now!=e.previous))throw new IOException(InstallerText.ResourceConflict+e.name);
                 if(e.original!=null&&(!File.Exists(Blob(e.original))||PatchImage.Hash(File.ReadAllBytes(Blob(e.original)))!=e.original))
                     throw new IOException(InstallerText.BackupInvalid+e.name);
+                report(RestorePhase.Checking,++done,r.files.Count+2);
             }
             if(r.ownsSteam)bridge.CheckRestore();
+            report(RestorePhase.Checking,++done,r.files.Count+2);
             if(r.ownsCapture)capture.CheckRestore();
+            report(RestorePhase.Startup);
+            ledger.External=r.ownsSteam;
             if(r.ownsSteam)bridge.Restore();
-            if(r.ownsCapture)capture.Restore();
-            foreach(var entry in r.files.AsEnumerable().Reverse())Undo(entry.name,entry.original);
-            r.state="restored";Save(r);
+            report(RestorePhase.Components);
+            if(r.ownsCapture)capture.Restore(report,ledger);
+            report(RestorePhase.Files);
+            done=0;
+            foreach(var entry in r.files.AsEnumerable().Reverse()) {
+                string now=Current(entry.name);
+                if(now!=entry.installed&&now!=entry.original&&(r.state!="prepared"||now!=entry.previous))
+                    throw new IOException(InstallerText.ResourceConflict+entry.name);
+                byte[] original=entry.original==null?null:File.ReadAllBytes(Blob(entry.original));
+                if(original!=null&&PatchImage.Hash(original)!=entry.original)throw new IOException(InstallerText.BackupInvalid+entry.name);
+                ledger.ChangeFile(Full(entry.name),original,now);
+                report(RestorePhase.Files,++done,r.files.Count);
+            }
+            report(RestorePhase.Verify);
+            done=0;
+            foreach(var entry in r.files) {
+                if(Current(entry.name)!=entry.original)throw new IOException(InstallerText.RestoreVerifyFailed);
+                report(RestorePhase.Verify,++done,r.files.Count);
+            }
+            report(RestorePhase.Finalize);
+            r.state="restored";ledger.UpdateRecord(journal,Encoding.UTF8.GetBytes(json.Serialize(r)));
+            if(Read().state!="restored")throw new IOException(InstallerText.RestoreVerifyFailed);
+            report(RestorePhase.Finalize,1,1);
             return InstallerText.VariantRestored;
         }
     }
